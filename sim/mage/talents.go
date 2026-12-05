@@ -178,10 +178,9 @@ func (mage *Mage) applyArcaneConcentration() {
 			if aura.RemainingDuration(sim) == aura.Duration {
 				return
 			}
-			if !spell.Flags.Matches(SpellFlagMage) {
-				return
-			}
-			if spell.Cost != nil && spell.Cost.GetCurrentCost() == 0 {
+			// Clearcasting makes the next mage spell free, so the current cost is
+			// always 0 here. Only skip spells that have no mana cost at all.
+			if !spell.Flags.Matches(SpellFlagMage) || spell.Cost == nil {
 				return
 			}
 			aura.Deactivate(sim)
