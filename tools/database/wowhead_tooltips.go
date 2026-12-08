@@ -171,6 +171,10 @@ var spellPowerRegex = regexp.MustCompile(`Increases damage and healing done by m
 var spellPowerRegex2 = regexp.MustCompile(`Increases damage and healing done by magical spells and effects by up to <!--rtg45-->([0-9]+)\.`)
 var spellPowerRegex3 = regexp.MustCompile(`Increases healing done by up to [0-9]+ and damage done by up to ([0-9]+) for all magical spells and effects\.`)
 
+// Atiesh (priest): "Equip: Increases your spell damage by up to 120 and your healing by up to 300."
+// Anchored on "Equip:" because on-use trinkets such as Zandalarian Hero Charm use the same wording.
+var spellDamageAndHealingRegex = regexp.MustCompile(`Equip: (?:<a [^>]*>)?Increases your spell damage by up to ([0-9]+) and your healing by up to ([0-9]+)\.`)
+
 // Patch 1.15.4 added the first item with a comgined multi-school power equip effect https://www.wowhead.com/classic/item=231785/echoes-of-betrayal
 // so these have to check for other schools before and after the one we're looking for.
 var arcaneSpellPowerRegex = regexp.MustCompile(`Increases damage done by (?:\w*? and )*?Arcane(?: and \w*?)* spells and effects by up to ([0-9]+)\.`)
@@ -253,7 +257,10 @@ var leatherworkingRegex = regexp.MustCompile(`Requires <a [ =/\\"\w]*>Leatherwor
 var tailoringRegex = regexp.MustCompile(`Requires <a [ =/\\"\w]*>Tailoring<\/a> \([0-9]+\)`)
 
 func (item WowheadItemResponse) GetStats() Stats {
-	sp := float64(item.GetIntValue(spellPowerRegex)) + float64(item.GetIntValue(spellPowerRegex2)) + float64(item.GetIntValue(spellPowerRegex3))
+	// Spell power also adds to healing, so only the part of the healing bonus above the damage bonus goes into healing power.
+	spDamage := float64(item.GetTooltipRegexValue(spellDamageAndHealingRegex, 1))
+	spHealing := float64(item.GetTooltipRegexValue(spellDamageAndHealingRegex, 2))
+	sp := float64(item.GetIntValue(spellPowerRegex)) + float64(item.GetIntValue(spellPowerRegex2)) + float64(item.GetIntValue(spellPowerRegex3)) + spDamage
 	baseAP := float64(item.GetIntValue(attackPowerRegex)) + float64(item.GetIntValue(attackPowerRegex2))
 	armor, bonusArmor := item.GetArmorValues()
 
@@ -295,7 +302,7 @@ func (item WowheadItemResponse) GetStats() Stats {
 		proto.Stat_StatFrostResistance:   float64(item.GetIntValue(frostResistanceRegex)),
 		proto.Stat_StatNatureResistance:  float64(item.GetIntValue(natureResistanceRegex)),
 		proto.Stat_StatShadowResistance:  float64(item.GetIntValue(shadowResistanceRegex)),
-		proto.Stat_StatHealingPower:      float64(item.GetIntValue(spellHealingRegex)),
+		proto.Stat_StatHealingPower:      float64(item.GetIntValue(spellHealingRegex)) + spHealing - spDamage,
 		proto.Stat_StatFeralAttackPower:  float64(item.GetIntValue(feralAttackPowerRegex)),
 	}
 }
