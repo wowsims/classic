@@ -29,7 +29,8 @@ func (warrior *Warrior) registerExecuteSpell() {
 			},
 		},
 		ExtraCastCondition: func(sim *core.Simulation, target *core.Unit) bool {
-			return sim.IsExecutePhase20()
+			// Per target: an add with a time to kill can be executed before the boss is.
+			return sim.IsTargetInExecute(target, 20)
 		},
 
 		CritDamageBonus: warrior.impale(),

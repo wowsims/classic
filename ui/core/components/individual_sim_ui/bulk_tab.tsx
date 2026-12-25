@@ -18,6 +18,8 @@ import { ResultsViewer } from '../results_viewer';
 import { SimTab } from '../sim_tab';
 import Toast from '../toast';
 import BulkItemPicker from './bulk/bulk_item_picker';
+import BulkScenarioPicker from './bulk/bulk_scenario_picker';
+import { buildBulkScenarios, isValidSpec, ScenarioSpec } from './bulk/bulk_scenarios';
 import BulkSimResultRenderer from './bulk/bulk_sim_result_renderer';
 import { BulkGearJsonImporter } from './importers';
 
@@ -42,6 +44,9 @@ export class BulkTab extends SimTab {
 	private simTalents: boolean;
 	private autoEnchant: boolean;
 	private savedTalents: TalentLoadout[];
+	// Fights to sim every combo against (multi-scenario batch sim).
+	private scenarios: ScenarioSpec[] = [];
+	private scenarioPicker?: BulkScenarioPicker;
 	readonly selectorModal: SelectorModal;
 
 	constructor(parentElem: HTMLElement, simUI: IndividualSimUI<any>) {
@@ -76,7 +81,26 @@ export class BulkTab extends SimTab {
 
 		this.simUI.sim.waitForInit().then(() => {
 			this.loadSettings();
+			this.loadScenarios();
 		});
+	}
+
+	private getScenariosKey(): string {
+		return this.simUI.getStorageKey('bulk-scenarios.v1');
+	}
+
+	private loadScenarios() {
+		try {
+			const stored = JSON.parse(window.localStorage.getItem(this.getScenariosKey()) || '[]');
+			this.scenarios = Array.isArray(stored) ? stored.filter(isValidSpec) : [];
+		} catch {
+			this.scenarios = [];
+		}
+		this.scenarioPicker?.render();
+	}
+
+	private storeScenarios() {
+		window.localStorage.setItem(this.getScenariosKey(), JSON.stringify(this.scenarios));
 	}
 
 	private getSettingsKey(): string {
@@ -115,6 +139,7 @@ export class BulkTab extends SimTab {
 			simTalents: this.simTalents,
 			talentsToSim: this.savedTalents,
 			iterationsPerCombo: this.simUI.sim.getIterations(), // TODO(Riotdog-GehennasEU): Define a new UI element for the iteration setting.
+			scenarios: buildBulkScenarios(this.scenarios, this.simUI.sim.encounter.toProto()),
 		});
 	}
 
@@ -249,6 +274,18 @@ export class BulkTab extends SimTab {
 		);
 
 		this.clearItems();
+
+		const scenariosBlock = new ContentBlock(this.column1, 'bulk-scenarios', {
+			header: { title: 'Scenarios' },
+		});
+		this.scenarioPicker = new BulkScenarioPicker(
+			scenariosBlock.bodyElement,
+			() => this.scenarios,
+			specs => {
+				this.scenarios = specs;
+				this.storeScenarios();
+			},
+		);
 
 		const resultsBlock = new ContentBlock(this.column1, 'bulk-results', {
 			header: {

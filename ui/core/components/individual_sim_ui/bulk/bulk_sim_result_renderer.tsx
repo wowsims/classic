@@ -34,6 +34,28 @@ export default class BulkSimResultRenderer extends Component {
 						</p>
 					</div>
 				</div>
+				{!!result.scenarioResults?.length && (
+					<div className="bulk-scenario-results">
+						{result.scenarioResults.map((sr, i) => {
+							const dps = sr.unitMetrics?.dps?.avg ?? 0;
+							const baseDps = baseResult.scenarioResults?.[i]?.unitMetrics?.dps?.avg ?? dps;
+							const delta = dps - baseDps;
+							return (
+								<div className="bulk-scenario-result">
+									<span className="bulk-scenario-name">
+										{sr.name} ({Math.round(sr.weight * 100)}%):
+									</span>{' '}
+									<span>{this.formatDps(dps)}</span>{' '}
+									{!!result.itemsAdded?.length && (
+										<span className={clsx(delta >= 0 ? 'bulk-result-header-positive' : 'bulk-result-header-negative')}>
+											{this.formatDpsDelta(delta)}
+										</span>
+									)}
+								</div>
+							);
+						})}
+					</div>
+				)}
 				<div ref={itemsContainerRef} className="bulk-gear-combo"></div>
 				{!!result.itemsAdded?.length && (
 					<button ref={equipButtonRef} className="btn btn-primary bulk-equipit">

@@ -371,6 +371,9 @@ message APLValueIsExecutePhase {
         E35 = 3;
     }
     ExecutePhaseThreshold threshold = 1;
+    // Optional: check this target's own execute range instead of the
+    // fight's (e.g. an add with a time to kill, for a mouseover Execute).
+    UnitReference target = 2;
 }
 
 message APLValueCurrentHealth {

@@ -408,6 +408,12 @@ func (spell *Spell) CalcAndDealOutcome(sim *Simulation, target *Unit, outcomeApp
 
 // Applies the fully computed spell result to the sim.
 func (spell *Spell) dealDamageInternal(sim *Simulation, isPeriodic bool, result *SpellResult) {
+	// A target past its time to kill is dead: cleave, AoE and DoTs on it no
+	// longer count.
+	if sim.IsTargetDead(result.Target) {
+		spell.DisposeResult(result)
+		return
+	}
 	isPartialResist := result.DidResist()
 
 	if sim.CurrentTime >= 0 {

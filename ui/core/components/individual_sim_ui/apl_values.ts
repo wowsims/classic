@@ -581,8 +581,11 @@ const valueKindFactories: { [f in NonNullable<APLValueKind>]: ValueKindConfig<AP
 		submenu: ['Encounter'],
 		shortDescription:
 			"<b>True</b> if the encounter is in Execute Phase, meaning the target's health is less than the given threshold, otherwise <b>False</b>.",
+		fullDescription: `
+			<p>Optionally pick a target to check that target's own health instead, e.g. an add with a <b>Time to Kill</b> (set on the target in Encounter settings) for a mouseover Execute while the boss is not in execute yet.</p>
+		`,
 		newValue: APLValueIsExecutePhase.create,
-		fields: [executePhaseThresholdFieldConfig('threshold')],
+		fields: [executePhaseThresholdFieldConfig('threshold'), AplHelpers.unitFieldConfig('target', 'targets')],
 	}),
 	numberTargets: inputBuilder({
 		label: 'Number of Targets',

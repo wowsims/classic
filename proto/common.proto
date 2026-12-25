@@ -790,6 +790,14 @@ message Target {
 
 	// Custom Target AI parameters
 	repeated TargetInput target_inputs = 14;
+
+	// Seconds from the pull until this target dies; 0 = it lives the whole
+	// fight. A dead target takes no more damage (so cleave/AoE stop counting
+	// it) and anyone attacking it switches to the next living target. The
+	// target is in its own execute range for the last 20/25/35% of this
+	// time (health is assumed to drop evenly). If every target has a time to
+	// kill, the fight ends when the last one dies.
+	double time_to_kill = 15;
 }
 
 message Encounter {

@@ -56,6 +56,12 @@ func NewEncounter(options *proto.Encounter) Encounter {
 		encounter.Targets = append(encounter.Targets, target)
 		encounter.TargetUnits = append(encounter.TargetUnits, &target.Unit)
 	}
+	timesToKill := make([]float64, len(options.Targets))
+	for i, t := range options.Targets {
+		timesToKill[i] = t.TimeToKill
+	}
+	encounter.applyTimesToKill(timesToKill)
+
 	if len(encounter.Targets) == 0 {
 		// Add a dummy target. The only case where targets aren't specified is when
 		// computing character stats, and targets won't matter there.
@@ -108,6 +114,9 @@ type Target struct {
 	Unit
 
 	AI TargetAI
+
+	// When this target dies (0 = lives the whole fight). See target_death.go.
+	TimeToKill time.Duration
 }
 
 func NewTarget(options *proto.Target, targetIndex int32) *Target {
@@ -162,6 +171,7 @@ func (target *Target) Reset(sim *Simulation) {
 	if target.AI != nil {
 		target.AI.Reset(sim)
 	}
+	target.scheduleDeath(sim)
 }
 
 func (target *Target) NextTarget() *Target {

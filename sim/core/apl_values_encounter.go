@@ -95,20 +95,38 @@ func (value *APLValueNumberTargets) String() string {
 type APLValueIsExecutePhase struct {
 	DefaultAPLValueImpl
 	threshold proto.APLValueIsExecutePhase_ExecutePhaseThreshold
+	// Set when checking one target's own execute range.
+	target       UnitReference
+	hasTarget    bool
+	thresholdPct int32
 }
 
 func (rot *APLRotation) newValueIsExecutePhase(config *proto.APLValueIsExecutePhase) APLValue {
 	if config.Threshold == proto.APLValueIsExecutePhase_Unknown {
 		return nil
 	}
-	return &APLValueIsExecutePhase{
+	value := &APLValueIsExecutePhase{
 		threshold: config.Threshold,
+		thresholdPct: map[proto.APLValueIsExecutePhase_ExecutePhaseThreshold]int32{
+			proto.APLValueIsExecutePhase_E20: 20,
+			proto.APLValueIsExecutePhase_E25: 25,
+			proto.APLValueIsExecutePhase_E35: 35,
+		}[config.Threshold],
 	}
+	if config.Target != nil && config.Target.Type != proto.UnitReference_Unknown {
+		value.target = rot.GetTargetUnit(config.Target)
+		value.hasTarget = value.target.Get() != nil
+	}
+	return value
 }
 func (value *APLValueIsExecutePhase) Type() proto.APLValueType {
 	return proto.APLValueType_ValueTypeBool
 }
 func (value *APLValueIsExecutePhase) GetBool(sim *Simulation) bool {
+	if value.hasTarget {
+		target := value.target.Get()
+		return !sim.IsTargetDead(target) && sim.IsTargetInExecute(target, value.thresholdPct)
+	}
 	if value.threshold == proto.APLValueIsExecutePhase_E20 {
 		return sim.IsExecutePhase20()
 	} else if value.threshold == proto.APLValueIsExecutePhase_E25 {
