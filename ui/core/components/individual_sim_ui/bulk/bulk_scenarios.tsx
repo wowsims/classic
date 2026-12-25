@@ -16,6 +16,9 @@ export interface ScenarioSpec {
 	mobType: MobType;
 	// Relative weight, e.g. how often this fight happens.
 	weight: number;
+	// Optional seconds until each target dies, by target number (0 or
+	// missing = lives the whole fight), e.g. [10, 15, 20, 25] for a pack.
+	timesToKill?: number[];
 }
 
 export const SCENARIO_PRESETS: Array<{ label: string; spec: ScenarioSpec }> = [
@@ -35,7 +38,45 @@ export const SCENARIO_PRESETS: Array<{ label: string; spec: ScenarioSpec }> = [
 		label: 'Long boss, 3 min',
 		spec: { name: 'Long boss, 3 min', duration: 180, variation: 15, targets: 1, mobType: MobType.MobTypeUnknown, weight: 1 },
 	},
+	{
+		label: 'Reck fight, 90s',
+		spec: { name: 'Reck fight, 90s', duration: 90, variation: 5, targets: 1, mobType: MobType.MobTypeUnknown, weight: 1 },
+	},
+	{
+		label: 'Plague ghoul pack (4)',
+		spec: {
+			name: 'Plague ghoul pack (dies 10/15/20/25s)',
+			duration: 25,
+			variation: 0,
+			targets: 4,
+			mobType: MobType.MobTypeUndead,
+			weight: 1,
+			timesToKill: [10, 15, 20, 25],
+		},
+	},
+	{
+		label: 'Noth + skeletons',
+		spec: {
+			name: 'Noth + 2 skeletons (die 12/18s)',
+			duration: 120,
+			variation: 10,
+			targets: 3,
+			mobType: MobType.MobTypeUndead,
+			weight: 1,
+			timesToKill: [0, 12, 18],
+		},
+	},
 ];
+
+// "10, 15, 20" -> [10, 15, 20]; blank -> undefined.
+export function parseTimesToKill(text: string): number[] | undefined {
+	const values = text
+		.split(/[\s,;\/]+/)
+		.filter(Boolean)
+		.map(Number)
+		.filter(n => Number.isFinite(n) && n >= 0);
+	return values.length ? values : undefined;
+}
 
 const MOB_TYPE_WORDS: Record<string, MobType> = {
 	beast: MobType.MobTypeBeast,
@@ -153,6 +194,7 @@ export function buildBulkScenarios(specs: ScenarioSpec[], base: EncounterProto):
 			for (let i = 0; i < Math.max(1, Math.round(s.targets)); i++) {
 				const t = TargetProto.clone(template);
 				if (s.mobType !== MobType.MobTypeUnknown) t.mobType = s.mobType;
+				t.timeToKill = s.timesToKill?.[i] ?? 0;
 				if (i > 0) {
 					t.name = `${template.name || 'Target'} ${i + 1}`;
 					// Only the first target is tanked by the player's tank setup.

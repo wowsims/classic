@@ -1,6 +1,6 @@
 import { MobType } from '../../../proto/common';
 import { TypedEvent } from '../../../typed_event';
-import { MOB_TYPE_OPTIONS, parseKillTimes, SCENARIO_PRESETS, ScenarioSpec } from './bulk_scenarios';
+import { MOB_TYPE_OPTIONS, parseKillTimes, parseTimesToKill, SCENARIO_PRESETS, ScenarioSpec } from './bulk_scenarios';
 
 const MAX_SCENARIOS = 20;
 
@@ -122,6 +122,17 @@ export default class BulkScenarioPicker {
 			}
 			mob.addEventListener('change', () => set({ mobType: Number(mob.value) as MobType }));
 
+			const ttk = (
+				<input
+					type="text"
+					className="form-control form-control-sm"
+					placeholder="all live"
+					title="Seconds until each target dies, e.g. 10,15,20,25 (blank: all live the whole fight)"
+				/>
+			) as HTMLInputElement;
+			ttk.value = (spec.timesToKill ?? []).join(',');
+			ttk.addEventListener('change', () => set({ timesToKill: parseTimesToKill(ttk.value) }));
+
 			const remove = (
 				<button className="btn btn-link link-danger btn-sm" title="Remove">
 					x
@@ -137,6 +148,7 @@ export default class BulkScenarioPicker {
 					<td>{this.numberInput(spec.variation, 0, 1, '+/- seconds', v => set({ variation: v }))}</td>
 					<td>{this.numberInput(spec.targets, 1, 1, 'Number of targets', v => set({ targets: Math.round(v) }))}</td>
 					<td>{mob}</td>
+					<td>{ttk}</td>
 					<td>{this.numberInput(spec.weight, 0, 1, 'Weight (e.g. kills per week)', v => set({ weight: v }))}</td>
 					<td className="text-nowrap">{share}%</td>
 					<td>{remove}</td>
@@ -152,6 +164,7 @@ export default class BulkScenarioPicker {
 						<th>+/-</th>
 						<th>Targets</th>
 						<th>Mob type</th>
+						<th>Kill times</th>
 						<th>Weight</th>
 						<th>Share</th>
 						<th />

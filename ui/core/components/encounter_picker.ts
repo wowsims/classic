@@ -228,6 +228,7 @@ class TargetPicker extends Input<Encounter, TargetProto> {
 	private readonly levelPicker: Input<null, number>;
 	private readonly mobTypePicker: Input<null, number>;
 	private readonly tankIndexPicker: Input<null, number>;
+	private readonly timeToKillPicker: Input<null, number>;
 	private readonly statPickers: Array<Input<null, number>>;
 	private readonly swingSpeedPicker: Input<null, number>;
 	private readonly minBaseDamagePicker: Input<null, number>;
@@ -366,6 +367,20 @@ class TargetPicker extends Input<Encounter, TargetProto> {
 			getValue: () => this.getTarget().tankIndex,
 			setValue: (eventID: EventID, _: null, newValue: number) => {
 				this.getTarget().tankIndex = newValue;
+				encounter.targetsChangeEmitter.emit(eventID);
+			},
+		});
+
+		this.timeToKillPicker = new NumberPicker(section1, null, {
+			id: 'target-picker-time-to-kill',
+			label: 'Time to Kill',
+			labelTooltip:
+				'Seconds until this target dies (0 = it lives the whole fight). A dead target takes no more damage and attackers switch to the next target. It is in its own execute range for the last 20% of this time. If every target has a time to kill, the fight ends when the last one dies.',
+			float: true,
+			changedEvent: () => encounter.targetsChangeEmitter,
+			getValue: () => this.getTarget().timeToKill,
+			setValue: (eventID: EventID, _: null, newValue: number) => {
+				this.getTarget().timeToKill = Math.max(0, newValue);
 				encounter.targetsChangeEmitter.emit(eventID);
 			},
 		});
