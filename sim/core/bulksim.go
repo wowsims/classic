@@ -29,7 +29,12 @@ type bulkSimRunner struct {
 	SingleRaidSimRunner raidSimRunner
 	// Request used for this bulk simulation.
 	Request *proto.BulkSimRequest
+	// Normalized weights of Request.BulkSettings.Scenarios (empty without scenarios).
+	scenarioWeights []float64
 }
+
+// maxBulkScenarios caps how many encounters one bulk sim may cover.
+const maxBulkScenarios = 20
 
 func BulkSim(signals simsignals.Signals, request *proto.BulkSimRequest, progress chan *proto.ProgressMetrics) *proto.BulkSimResult {
 	bulk := &bulkSimRunner{
@@ -101,6 +106,20 @@ func (b *bulkSimRunner) Run(signals simsignals.Signals, progress chan *proto.Pro
 		iterations = defaultIterationsPerCombo
 	}
 
+	scenarios := b.Request.GetBulkSettings().GetScenarios()
+	if len(scenarios) > maxBulkScenarios {
+		return &proto.BulkSimResult{
+			Error: &proto.ErrorOutcome{
+				Message: fmt.Sprintf("too many scenarios (%d > %d)", len(scenarios), maxBulkScenarios),
+			},
+		}
+	}
+	b.scenarioWeights = normalizedScenarioWeights(scenarios)
+	simsPerCombo := int64(1)
+	if len(scenarios) > 0 {
+		simsPerCombo = int64(len(scenarios))
+	}
+
 	items := b.Request.GetBulkSettings().GetItems()
 	// numItems := len(items)
 	// if b.Request.BulkSettings.Combinations && numItems > maxItemCount {
@@ -164,7 +183,7 @@ func (b *bulkSimRunner) Run(signals simsignals.Signals, progress chan *proto.Pro
 		}
 	}
 
-	maxIterations := newIters * int64(len(validCombos))
+	maxIterations := newIters * int64(len(validCombos)) * simsPerCombo
 	if maxIterations > math.MaxInt32 {
 		return &proto.BulkSimResult{
 			Error: &proto.ErrorOutcome{Message: fmt.Sprintf("number of total iterations %d too large", maxIterations)},
@@ -221,28 +240,18 @@ func (b *bulkSimRunner) Run(signals simsignals.Signals, progress chan *proto.Pro
 		rankedResults = rankedResults[:maxResults]
 	}
 
-	bum := baseResult.Result.GetRaidMetrics().GetParties()[0].GetPlayers()[0]
-	bum.Actions = nil
-	bum.Auras = nil
-	bum.Resources = nil
-	bum.Pets = nil
-
 	result = &proto.BulkSimResult{
 		EquippedGearResult: &proto.BulkComboResult{
-			UnitMetrics: bum,
+			UnitMetrics:     strippedPlayerMetrics(baseResult.Result),
+			ScenarioResults: baseResult.ScenarioResults,
 		},
 	}
 
 	for _, r := range rankedResults {
-		um := r.Result.GetRaidMetrics().GetParties()[0].GetPlayers()[0]
-		um.Actions = nil
-		um.Auras = nil
-		um.Resources = nil
-		um.Pets = nil
-
 		result.Results = append(result.Results, &proto.BulkComboResult{
-			ItemsAdded:  r.ChangeLog.AddedItems,
-			UnitMetrics: um,
+			ItemsAdded:      r.ChangeLog.AddedItems,
+			UnitMetrics:     strippedPlayerMetrics(r.Result),
+			ScenarioResults: r.ScenarioResults,
 		})
 	}
 
@@ -269,7 +278,11 @@ func (b *bulkSimRunner) getRankedResults(signals simsignals.Signals, validCombos
 	results := make(chan *itemSubstitutionSimResult, 10)
 
 	numCombinations := int32(len(validCombos))
-	totalIterationsUpperBound := int64(numCombinations) * iterations
+	simsPerCombo := int64(1)
+	if n := len(b.Request.GetBulkSettings().GetScenarios()); n > 0 {
+		simsPerCombo = int64(n)
+	}
+	totalIterationsUpperBound := int64(numCombinations) * iterations * simsPerCombo
 
 	var totalCompletedIterations int32
 	var totalCompletedSims int32
@@ -301,29 +314,11 @@ func (b *bulkSimRunner) getRankedResults(signals simsignals.Signals, validCombos
 	go func() {
 		for _, singleCombo := range validCombos {
 			<-tickets
-			singleSimProgress := make(chan *proto.ProgressMetrics)
-			// watches this progress and pushes up to main reporter.
-			go func(prog chan *proto.ProgressMetrics) {
-				var prevDone int32
-				for p := range singleSimProgress {
-					delta := p.CompletedIterations - prevDone
-					atomic.AddInt32(&totalCompletedIterations, delta)
-					prevDone = p.CompletedIterations
-					if p.FinalRaidResult != nil {
-						break
-					}
-				}
-			}(singleSimProgress)
 			// actually run the sim in here.
 			go func(sub singleBulkSim) {
 				// overwrite the requests iterations with the input for this function.
 				sub.req.SimOptions.Iterations = int32(iterations)
-				results <- &itemSubstitutionSimResult{
-					Request:      sub.req,
-					Result:       b.SingleRaidSimRunner(sub.req, singleSimProgress, false, signals),
-					Substitution: sub.eq,
-					ChangeLog:    sub.cl,
-				}
+				results <- b.runCombo(sub, signals, &totalCompletedIterations)
 				atomic.AddInt32(&totalCompletedSims, 1)
 				tickets <- struct{}{} // when done, allow for new sim to be launched.
 			}(singleCombo)
@@ -360,6 +355,52 @@ type itemSubstitutionSimResult struct {
 	Result       *proto.RaidSimResult
 	Substitution *equipmentSubstitution
 	ChangeLog    *raidSimRequestChangeLog
+	// Per-scenario results; Result then holds the weighted averages.
+	ScenarioResults []*proto.BulkScenarioResult
+}
+
+// runSingle runs one raid sim and adds its progress to the shared counter.
+func (b *bulkSimRunner) runSingle(req *proto.RaidSimRequest, signals simsignals.Signals, completedIterations *int32) *proto.RaidSimResult {
+	progress := make(chan *proto.ProgressMetrics)
+	// watches this progress and pushes up to main reporter.
+	go func() {
+		var prevDone int32
+		for p := range progress {
+			delta := p.CompletedIterations - prevDone
+			atomic.AddInt32(completedIterations, delta)
+			prevDone = p.CompletedIterations
+			if p.FinalRaidResult != nil {
+				break
+			}
+		}
+	}()
+	return b.SingleRaidSimRunner(req, progress, false, signals)
+}
+
+// runCombo sims one combo: once, or once per scenario with the results
+// combined into weighted averages.
+func (b *bulkSimRunner) runCombo(sub singleBulkSim, signals simsignals.Signals, completedIterations *int32) *itemSubstitutionSimResult {
+	res := &itemSubstitutionSimResult{
+		Request:      sub.req,
+		Substitution: sub.eq,
+		ChangeLog:    sub.cl,
+	}
+	scenarios := b.Request.GetBulkSettings().GetScenarios()
+	if len(scenarios) == 0 {
+		res.Result = b.runSingle(sub.req, signals, completedIterations)
+		return res
+	}
+	perScenario := make([]*proto.RaidSimResult, len(scenarios))
+	for i, scenario := range scenarios {
+		r := b.runSingle(requestForScenario(sub.req, scenario), signals, completedIterations)
+		if r == nil || r.Error != nil {
+			res.Result = r
+			return res
+		}
+		perScenario[i] = r
+	}
+	res.Result, res.ScenarioResults = combineScenarioResults(scenarios, b.scenarioWeights, perScenario)
+	return res
 }
 
 // Score used to rank results.

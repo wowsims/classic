@@ -604,6 +604,29 @@ message BulkSettings {
 	// Should sim talents as well
 	bool sim_talents = 12;
 	repeated TalentLoadout talents_to_sim = 13;
+
+	// Optional encounters to sim every combo against, e.g. "undead boss, 60s",
+	// "cleave, 20-30s" or "skull dies in 10s". When set, each combo is simmed
+	// once per scenario and ranked by the weighted average DPS across them;
+	// the per-scenario numbers are returned in BulkComboResult.scenario_results.
+	// With no items this simply sims the equipped gear in every scenario.
+	repeated BulkScenario scenarios = 14;
+}
+
+// A named encounter used by a multi-scenario bulk sim.
+message BulkScenario {
+	string name = 1;
+	Encounter encounter = 2;
+	// Relative weight in the combined score (e.g. how often this fight
+	// happens). Values <= 0 count as 1.
+	double weight = 3;
+}
+
+message BulkScenarioResult {
+	string name = 1;
+	// Normalized weight (all scenario weights add up to 1).
+	double weight = 2;
+	UnitMetrics unit_metrics = 3;
 }
 
 message BulkSimResult {
@@ -614,8 +637,11 @@ message BulkSimResult {
 
 message BulkComboResult {
     repeated ItemSpecWithSlot items_added = 1;
+    // With scenarios, dps.avg is the weighted average across them.
     UnitMetrics unit_metrics = 2;
 	TalentLoadout talent_loadout = 3;
+	// One entry per BulkSettings.scenarios, in the same order.
+	repeated BulkScenarioResult scenario_results = 4;
 }
 
 message ItemSpecWithSlot {
